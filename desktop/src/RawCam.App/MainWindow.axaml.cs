@@ -37,10 +37,17 @@ public partial class MainWindow : Window
             }
         };
 
-        Opened += async (_, _) => await _viewModel.StartAsync();
+        Opened += async (_, _) =>
+        {
+            _viewModel.RefreshVirtualCameraState();
+            await _viewModel.StartAsync();
+        };
         Closed += (_, _) => _viewModel.Dispose();
     }
 
     private void OnSwitchCamera(object? sender, RoutedEventArgs e) =>
         _viewModel.SwitchCamera();
+
+    private void OnToggleVirtualCamera(object? sender, RoutedEventArgs e) =>
+        _viewModel.ToggleVirtualCamera();
 }

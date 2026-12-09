@@ -42,11 +42,21 @@ this needs a surface to attach to.
 - [ ] QR pairing flow end to end (currently the HMAC path exists but is untested)
 - [ ] Device tokens: remember / revoke from the desktop UI
 
-## 5. Virtual camera and OBS
+## 5. Virtual camera and OBS — **core path working**
 
-- [ ] DirectShow source filter (Windows 10+) — the "own virtual webcam" requirement
-- [ ] Media Foundation virtual camera for Windows 11+
-- [ ] Verify against Windows Camera, Chrome `getUserMedia`, Discord, Zoom, Meet
+- [x] DirectShow source filter (`desktop/native/vcam`) built on the vendored
+      Microsoft base classes; delivers YUY2 at the negotiated size, scaling and
+      letterboxing when the phone and the consumer disagree on resolution
+- [x] `IKsPropertySet` reporting `PIN_CATEGORY_CAPTURE` — without it ffmpeg (and
+      most hosts) refuse the pin outright
+- [x] Shared-memory feeder with a named mutex and double buffering
+- [x] Self-registration into `HKCU\Software\Classes` (no elevation) and an
+      in-app install/remove button
+- [x] Verified against ffmpeg: device enumerates, negotiates, and carries the
+      phone's picture
+- [ ] Verify against OBS, Zoom, Discord and Chrome (different hosts query
+      `IAMStreamConfig` and pin categories differently)
+- [ ] Media Foundation virtual camera for Windows 11 as an alternative sink
 - [ ] OBS: Media Source over local RTSP as the zero-install path, plus a native
       source plugin if the RTSP path proves insufficient
 

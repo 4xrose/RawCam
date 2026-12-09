@@ -79,6 +79,25 @@ adb install -r android\app\build\outputs\apk\debug\app-debug.apk
 dotnet build desktop\RawCam.slnx -c Release
 ```
 
+### Virtual camera (optional, Windows)
+
+The DirectShow filter needs the Microsoft DirectShow base classes and MSVC:
+
+```powershell
+# one-time: vendor the base classes and the FFmpeg shared build
+powershell -File tools\fetch-ffmpeg.ps1
+
+# build the base-class static library, then the filter
+powershell -File tools\build-baseclasses.ps1
+powershell -File tools\build-vcam.ps1
+```
+
+The filter lands in `desktop/native/bin/` and is copied next to `RawCam.exe` by
+the normal `dotnet build`, so the app can install it itself from the side panel.
+`tools/build-vcam.ps1` also produces `probe.exe`, a diagnostic that prints the
+pins and media types the filter exposes — useful whenever a host application
+says it cannot find the device.
+
 ---
 
 ## Running the first stream

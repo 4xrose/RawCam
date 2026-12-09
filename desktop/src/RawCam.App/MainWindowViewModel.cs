@@ -19,8 +19,10 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private static readonly IBrush StatusLive = Brush.Parse("#5FB37A");
 
     private readonly HostSession _session;
+    private readonly VirtualCameraFeeder _feeder = new();
     private H264Decoder? _decoder;
     private VideoView? _view;
+    private int _streamFps = 30;
 
     private long _frames;
     private long _bytes;
@@ -50,6 +52,10 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private double _exposure;
     private int _resolutionIndex = 0;
     private int _fpsIndex = 1;
+
+    private bool _virtualCameraInstalled;
+    private string _virtualCameraLabel = "ENABLE VIRTUAL CAMERA";
+    private string? _virtualCameraHint;
 
     private string? _snapshotPath;
     private int _snapshotAfterFrames = 90;
@@ -85,6 +91,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
                 IsLive = false;
                 StatusText = "Waiting for a phone";
                 StatusBrush = StatusIdle;
+                _feeder.MarkIdle();
                 ResetDecoder();
             });
 
@@ -94,6 +101,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
             {
                 ResolutionText = $"{config.Width}×{config.Height} · {config.Fps:0.#} fps · {config.Codec}";
             });
+            _streamFps = config.Fps > 0 ? (int)Math.Round(config.Fps) : 30;
             ResetDecoder();
             _decoder = new H264Decoder(
                 config.Codec == CodecId.Hevc
@@ -126,6 +134,36 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     public string FramesText { get => _framesText; set => Set(ref _framesText, value); }
     public bool IsLive { get => _isLive; set => Set(ref _isLive, value); }
     public IBrush StatusBrush { get => _statusBrush; set => Set(ref _statusBrush, value); }
+
+    public string VirtualCameraLabel
+    {
+        get => _virtualCameraLabel;
+        private set => Set(ref _virtualCameraLabel, value);
+    }
+
+    /// <summary>Shown under the button when installation is unavailable or failed.</summary>
+    public string? VirtualCameraHint
+    {
+        get => _virtualCameraHint;
+        private set
+        {
+            if (!Set(ref _virtualCameraHint, value)) return;
+            PropertyChanged?.Invoke(
+                this, new System.ComponentModel.PropertyChangedEventArgs(nameof(HasVirtualCameraHint)));
+        }
+    }
+
+    public bool HasVirtualCameraHint => !string.IsNullOrEmpty(_virtualCameraHint);
+
+    public bool VirtualCameraInstalled
+    {
+        get => _virtualCameraInstalled;
+        private set
+        {
+            if (!Set(ref _virtualCameraInstalled, value)) return;
+            VirtualCameraLabel = value ? "DISABLE VIRTUAL CAMERA" : "ENABLE VIRTUAL CAMERA";
+        }
+    }
 
     public double Zoom
     {
@@ -210,6 +248,36 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
     public void SwitchCamera() => SendToCamera("switch", null, null, "cameraId");
 
+    /// <summary>
+    /// Installs or removes the DirectShow filter so the phone appears as a normal
+    /// webcam in OBS, Zoom, Discord and Chrome.
+    /// </summary>
+    public void ToggleVirtualCamera()
+    {
+        if (!VirtualCameraInstaller.DllExists)
+        {
+            VirtualCameraHint = "RawCamVirtualCamera.dll is missing from this folder";
+            return;
+        }
+
+        string error;
+        var ok = VirtualCameraInstalled
+            ? VirtualCameraInstaller.Uninstall(out error)
+            : VirtualCameraInstaller.Install(out error);
+
+        RefreshVirtualCameraState();
+
+        StatusDetail = ok
+            ? (VirtualCameraInstalled
+                ? "virtual camera installed — select \"RawCam Virtual Camera\" in any app"
+                : "virtual camera removed")
+            : $"virtual camera: {error}";
+        VirtualCameraHint = ok ? null : error;
+    }
+
+    public void RefreshVirtualCameraState() =>
+        VirtualCameraInstalled = VirtualCameraInstaller.IsInstalled;
+
     // --------------------------------------------------------------- frames
 
     private void HandleFrame(in VideoFrameView frame)
@@ -265,6 +333,10 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
             decoder.Decode(frame.AnnexB, frame.PtsUs, decoded =>
             {
                 _view?.Present(decoded.Width, decoded.Height, decoded.DataPtr, decoded.Stride);
+
+                // The virtual camera consumes the same BGRA the preview draws, so
+                // the phone's picture reaches every webcam-capable app unchanged.
+                _feeder.Publish(decoded.DataPtr, decoded.Stride, decoded.Width, decoded.Height, _streamFps);
 
                 var path = _snapshotPath;
                 if (path is not null &&
@@ -348,6 +420,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     public void Dispose()
     {
         ResetDecoder();
+        _feeder.Dispose();
         _session.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
 }

@@ -119,6 +119,38 @@ the only shared structure and it is thread-safe by construction.
 timer for stats. Decoding happens on the media loop thread, which keeps ordering
 implicit and removes a frame queue on the receive side.
 
+## The virtual camera
+
+The phone's picture has to reach applications that only understand "a webcam".
+RawCam provides that itself rather than asking users to install a third-party
+virtual camera:
+
+```
+RawCam.exe ──BGRA──► shared memory ──► RawCamVirtualCamera.dll ──YUY2──► OBS / Zoom / Discord / Chrome
+                          ▲                    (DirectShow source filter)
+                     named mutex + double buffer, owned by the filter's consumers
+```
+
+* **Feeder** (`VirtualCameraFeeder`) writes decoded frames into a named shared
+  memory block: a 64-byte header (size, stride, sequence, state) followed by two
+  frame buffers. The header is written last, so a reader that sees a new sequence
+  always sees a complete frame.
+* **Filter** (`desktop/native/vcam`) is a DirectShow source built on Microsoft's
+  vendored base classes. It scales and letterboxes rather than refusing a
+  mismatched format, because hosts routinely ask for 640×480 while the phone
+  streams 1280×720. When RawCam is not running it still delivers frames — a black
+  "no signal" picture — so consumers never see the stream stall.
+* **No elevation**: registration writes to `HKCU\Software\Classes`, and the app
+  ships the DLL beside itself, so enabling the camera is one click.
+
+Two details are easy to get wrong and were load-bearing:
+
+1. The pin must implement `IKsPropertySet` and answer `PIN_CATEGORY_CAPTURE`.
+   Hosts (ffmpeg included) skip any capture pin that cannot say what category it
+   belongs to, and report it as "could not find output pin".
+2. The pin must expose `IAMStreamConfig`. `GetStreamCaps`/`GetFormat` are how a
+   host learns the resolution and frame rate.
+
 ## Security posture
 
 * Pairing secret delivered out of band (QR), proven with

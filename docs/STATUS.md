@@ -26,6 +26,9 @@ Last verified: **2026-12-09**, on MuMuPlayer (Android 15 / API 35, x86_64) over
 | **Desktop preview rendering** (decode → WriteableBitmap → letterboxed) | `--snapshot` PNG is 1280×720 and pixel-identical to the decoded frames |
 | Desktop → phone camera controls (`set` zoom/exposure/fps/resolution, `switch`) | slider/combo bindings send `RequestAsync` on the control channel |
 | **Wi-Fi / LAN transport** | verified with `adb reverse --remove-all`: two established TCP connections `192.168.0.47:7420`, phone LIVE at 29.9 fps, desktop snapshot written, 7.0 ms latency, 0 drops |
+| **Virtual camera (DirectShow source filter)** | `ffmpeg -f dshow -i "video=RawCam Virtual Camera"` negotiates YUY2 1280×720 @ 30 and returns the **phone's picture** (avg 80, non-black) while a session is live, and a clean black frame when it is not |
+| Virtual camera self-installation from the desktop app | filter registers itself into `HKCU\Software\Classes` via `DllRegisterServer`, so no elevation; `RawCamVirtualCamera.dll` is copied next to `RawCam.exe` |
+| Windows lists the device as a capture device | `ffmpeg -f dshow -list_devices` reports `RawCam Virtual Camera` with its CLSID |
 | Android 10+ target (`minSdk = 29`) | compiles against API 35, no API-30+ symbols without guards |
 | Foreground service + notification channel | declared, service starts |
 | Runtime permission flow (camera / mic / notifications) | grants verified via `pm grant` |
@@ -64,12 +67,13 @@ Both were captured and inspected on 2026-12-09 while a phone was streaming.
 
 ## Not started
 
-* Virtual camera (DirectShow / Media Foundation) and OBS integration
-* Virtual audio device (own driver, no VB-Cable)
+* Virtual **audio** device (own driver, no VB-Cable) — see roadmap §6
 * Wi-Fi / LAN discovery and QR pairing UI
 * Internet transport (STUN/TURN/relay), adaptive bitrate, UDP media channel
 * Multiple simultaneous phones, local recording, audio streaming, camera presets
 * Unit / integration test suite
+* Virtual camera verification against OBS, Zoom, Discord and Chrome — only ffmpeg
+  has been used so far
 
 ---
 

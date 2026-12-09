@@ -204,6 +204,24 @@
                                 Click="OnSwitchCamera"
                                 HorizontalContentAlignment="Center" />
 
+                        <Border Height="1" Background="{StaticResource InkLine}" />
+
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="VIRTUAL CAMERA"
+                                       FontSize="9.5"
+                                       LetterSpacing="1.3"
+                                       Foreground="{StaticResource TextSecondary}" />
+                            <Button Content="{Binding VirtualCameraLabel}"
+                                    HorizontalAlignment="Stretch"
+                                    Click="OnToggleVirtualCamera"
+                                    HorizontalContentAlignment="Center" />
+                            <TextBlock Text="{Binding VirtualCameraHint}"
+                                       FontSize="10.5"
+                                       Foreground="{StaticResource Warn}"
+                                       TextWrapping="Wrap"
+                                       IsVisible="{Binding HasVirtualCameraHint}" />
+                        </StackPanel>
+
                         <StackPanel Spacing="6" IsVisible="{Binding !IsLive}">
                             <TextBlock Text="RawCam listens on port 7420. Run:"
                                        FontSize="10.5"

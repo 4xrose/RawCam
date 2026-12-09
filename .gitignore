@@ -46,7 +46,13 @@ native/**/obj/
 toolchains/
 *.zip
 # Fetched by tools/fetch-ffmpeg.ps1 — see README "Building".
-desktop/native/
+desktop/native/ffmpeg/
+# Vendored Microsoft DirectShow base classes — see tools/build-baseclasses.ps1.
+desktop/native/directshow-baseclasses/
+# Build outputs of the native projects.
+desktop/native/obj/
+desktop/native/lib/
+desktop/native/bin/
 
 # ---- Runtime data ----
 *.rawcam
