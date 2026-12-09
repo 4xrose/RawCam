@@ -1,0 +1,54 @@
+# ---- OS ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- IDE ----
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# ---- .NET ----
+bin/
+obj/
+artifacts/
+*.user
+*.suo
+.vs/
+TestResults/
+
+# ---- Android / Gradle ----
+.gradle/
+build/
+local.properties
+*.apk
+*.aab
+captures/
+.externalNativeBuild/
+.cxx/
+
+# ---- Native (MSVC / CMake) ----
+native/**/x64/
+native/**/Debug/
+native/**/Release/
+native/**/obj/
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+!native/**/lib/*.lib
+*.dll
+!native/third_party/**/*.dll
+
+# ---- Toolchains & vendored binaries ----
+toolchains/
+*.zip
+# Fetched by tools/fetch-ffmpeg.ps1 — see README "Building".
+desktop/native/
+
+# ---- Runtime data ----
+*.rawcam
+logs/
+recordings/

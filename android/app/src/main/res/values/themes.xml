@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.RawCam" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/rawcam_ink</item>
+        <item name="android:statusBarColor">@color/rawcam_ink</item>
+        <item name="android:navigationBarColor">@color/rawcam_ink</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
