@@ -25,6 +25,7 @@ Last verified: **2026-12-09**, on MuMuPlayer (Android 15 / API 35, x86_64) over
 | **Desktop client (Avalonia)**: connection header, live preview, side panel, stats bar | in-process window snapshot, see below |
 | **Desktop preview rendering** (decode → WriteableBitmap → letterboxed) | `--snapshot` PNG is 1280×720 and pixel-identical to the decoded frames |
 | Desktop → phone camera controls (`set` zoom/exposure/fps/resolution, `switch`) | slider/combo bindings send `RequestAsync` on the control channel |
+| **Wi-Fi / LAN transport** | verified with `adb reverse --remove-all`: two established TCP connections `192.168.0.47:7420`, phone LIVE at 29.9 fps, desktop snapshot written, 7.0 ms latency, 0 drops |
 | Android 10+ target (`minSdk = 29`) | compiles against API 35, no API-30+ symbols without guards |
 | Foreground service + notification channel | declared, service starts |
 | Runtime permission flow (camera / mic / notifications) | grants verified via `pm grant` |
@@ -108,10 +109,12 @@ better estimator (media-frame-based offset fitting) is implemented.
 `material-icons-extended` and debug symbols dominate. Release + R8 will shrink this
 substantially; not yet measured.
 
-### 5. Only USB transport is exercised
+### 5. Discovery is manual
 
-`adb reverse` is the only transport tested. The Wi-Fi path uses identical socket code
-but has never been run, so it is untested, not "supported".
+Both transports work, but connecting over Wi-Fi means typing the PC's address into
+the phone. There is no mDNS discovery and no QR code yet, so "open the app and it
+finds your computer" is not true today. The host address is also not remembered
+between launches.
 
 ### 6. No automated tests yet
 

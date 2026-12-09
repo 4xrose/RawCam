@@ -204,12 +204,19 @@
                                 Click="OnSwitchCamera"
                                 HorizontalContentAlignment="Center" />
 
-                        <TextBlock Text="RawCam listens on port 7420.&#10;Run:  adb reverse tcp:7420 tcp:7420"
-                                   FontSize="10.5"
-                                   LineHeight="16"
-                                   Foreground="{StaticResource TextSecondary}"
-                                   Opacity="0.75"
-                                   TextWrapping="Wrap" />
+                        <StackPanel Spacing="6" IsVisible="{Binding !IsLive}">
+                            <TextBlock Text="RawCam listens on port 7420. Run:"
+                                       FontSize="10.5"
+                                       Foreground="{StaticResource TextSecondary}"
+                                       Opacity="0.75"
+                                       TextWrapping="Wrap" />
+                            <TextBlock Text="adb reverse tcp:7420 tcp:7420"
+                                       FontSize="10.5"
+                                       FontFamily="{StaticResource Mono}"
+                                       Foreground="{StaticResource Gold}"
+                                       Opacity="0.85"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
             </Border>

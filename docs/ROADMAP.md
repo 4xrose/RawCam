@@ -28,7 +28,9 @@ this needs a surface to attach to.
 
 ## 3. Transport beyond USB
 
-- [ ] LAN: advertise on the local subnet, mDNS `_rawcam._tcp`, connect by address
+- [x] LAN: connect by address — verified end to end with no adb tunnel
+- [ ] mDNS `_rawcam._tcp` discovery so the PC is found automatically
+- [ ] Remember the last host and offer one-tap reconnect
 - [ ] Socket tuning pass: `TCP_NODELAY` verified both sides, send-buffer sizing
 - [ ] Reconnection: resume a session without restarting the camera
 - [ ] UDP media channel (spec §8) — best-effort deltas + redundant IDR, chosen
