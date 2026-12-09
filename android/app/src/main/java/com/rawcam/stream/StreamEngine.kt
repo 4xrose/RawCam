@@ -175,6 +175,10 @@ class StreamEngine(
      * Applies parameters originating from the phone's own UI. Stream-shape keys
      * (resolution, fps, camera …) require a restart; camera controls are pushed
      * straight into the live capture request.
+     *
+     * A restart must fully stop the previous session before opening the camera
+     * again — Android rejects a second client while the first still holds the
+     * device, and racing them left the stream stopped with no error surfaced.
      */
     fun applyLocalParams(params: JSONObject): JSONObject {
         val restartKeys = listOf("width", "height", "fps", "bitrate", "cameraId", "codec")
@@ -184,8 +188,7 @@ class StreamEngine(
             val merged = mergeSettings(settings ?: defaultSettings(), params)
             settings = merged
             if (state == EngineState.STREAMING) {
-                stopStream()
-                startStream(null)
+                restartStream()
             }
             return JSONObject()
                 .put("width", merged.width)
@@ -197,6 +200,19 @@ class StreamEngine(
 
         val cam = camera ?: return JSONObject()
         return cam.applyParams(params)
+    }
+
+    private fun restartStream() {
+        val previous = camera
+        camera = null
+        setState(EngineState.CONNECTED, "restarting")
+        Thread({
+            runCatching { previous?.stop() }
+            startStream(null)
+        }, "rawcam-restart").apply {
+            isDaemon = true
+            start()
+        }
     }
 
     fun currentSettings(): StreamSettings = settings ?: defaultSettings()

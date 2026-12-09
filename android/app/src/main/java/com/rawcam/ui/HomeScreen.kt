@@ -60,7 +60,8 @@ const val DefaultPort = "7420"
 fun HomeScreen(
     state: EngineState,
     detail: String,
-    lastHost: String,
+    initialHost: String,
+    initialPort: Int,
     cameraGranted: Boolean,
     onConnect: (host: String, port: Int, pairing: String?) -> Unit,
     onDisconnect: () -> Unit,
@@ -68,8 +69,8 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     var transport by remember { mutableIntStateOf(0) }
-    var host by remember { mutableStateOf(lastHost) }
-    var port by remember { mutableStateOf(DefaultPort) }
+    var host by remember { mutableStateOf(initialHost) }
+    var port by remember { mutableStateOf(initialPort.toString()) }
     var pairing by remember { mutableStateOf("") }
     var pairingVisible by remember { mutableStateOf(false) }
     var showDetails by remember { mutableStateOf(false) }

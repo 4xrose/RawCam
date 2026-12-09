@@ -60,7 +60,8 @@ struct SharedHeader
     DWORD bufferIndex;    // which of the two buffers was just written
     DWORD state;          // 0 = idle, 1 = live
     DWORD updatedAtMs;    // GetTickCount() of the last publish
-    DWORD reserved[6];
+    DWORD lastReadMs;     // GetTickCount() of the last frame a consumer took
+    DWORD reserved[5];
 };
 #pragma pack(pop)
 
@@ -79,10 +80,12 @@ public:
     bool Open()
     {
         Close();
-        m_mapping = OpenFileMappingW(FILE_MAP_READ, FALSE, kMappingName);
+        // Read/write: the filter records when it last consumed a frame so the
+        // feeder can skip copying entirely while nothing is watching.
+        m_mapping = OpenFileMappingW(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, kMappingName);
         if (!m_mapping) return false;
 
-        m_view = MapViewOfFile(m_mapping, FILE_MAP_READ, 0, 0, 0);
+        m_view = MapViewOfFile(m_mapping, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, 0);
         if (!m_view)
         {
             CloseHandle(m_mapping);
@@ -112,6 +115,15 @@ public:
 
         const SharedHeader* header = static_cast<const SharedHeader*>(m_view);
         bool ok = false;
+
+        if (header->magic == kMagic)
+        {
+            // Stamp liveness even when there is no new frame: the feeder skips
+            // copying entirely while nobody has consumed for a while, and this is
+            // what tells it to start again.
+            const_cast<SharedHeader*>(header)->lastReadMs = GetTickCount();
+        }
+
         if (header->magic == kMagic && header->version == kVersion &&
             header->state == 1 && header->width > 0 && header->height > 0 &&
             header->width <=8192 && header->height <=8192 &&

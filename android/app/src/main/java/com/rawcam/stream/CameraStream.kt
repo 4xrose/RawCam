@@ -641,6 +641,13 @@ class CameraStream(
             }
         }
 
+        // Camera2 has no colour-temperature control, so this key must not be
+        // silently ignored: PROTOCOL.md requires unsupported keys to be reported,
+        // which is what leaving it out of the applied set does.
+        if (params.has("wbKelvin")) {
+            applied.put("wbKelvinSupported", false)
+        }
+
         if (params.has("bitrate")) {
             val b = params.getInt("bitrate").coerceIn(MIN_BITRATE, MAX_BITRATE)
             applied.put("bitrate", b)

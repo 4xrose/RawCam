@@ -188,7 +188,9 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         get => _resolutionIndex;
         set
         {
-            if (!Set(ref _resolutionIndex, value)) return;
+            // ComboBox reports -1 before it has a selection; acting on that would
+            // restart the stream on the first layout pass.
+            if (value < 0 || !Set(ref _resolutionIndex, value)) return;
             var (w, h) = value switch
             {
                 1 => (1920, 1080),
@@ -205,7 +207,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         get => _fpsIndex;
         set
         {
-            if (!Set(ref _fpsIndex, value)) return;
+            if (value < 0 || !Set(ref _fpsIndex, value)) return;
             var fps = value switch
             {
                 0 => 24,
@@ -376,10 +378,54 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
     private CameraPeer? Peer => _session.Peers.FirstOrDefault();
 
+    private double? _pendingCameraValue;
+    private string? _pendingCameraKey;
+    private bool _cameraFlushScheduled;
+    private readonly object _cameraFlushGate = new();
+
     private void SendCameraParam(string key, double value)
     {
-        var parameters = new System.Text.Json.Nodes.JsonObject { [key] = value };
-        SendToCamera("set", "camera", parameters);
+        // A slider raises ValueChanged on every pixel of travel; sending a control
+        // message each time would be dozens of messages per second for a value that
+        // has not settled. Coalesce them: at most one message per 120 ms, always
+        // followed by a final one so the last value the user chose is the one that
+        // arrives.
+        lock (_cameraFlushGate)
+        {
+            _pendingCameraKey = key;
+            _pendingCameraValue = value;
+            if (_cameraFlushScheduled) return;
+            _cameraFlushScheduled = true;
+        }
+
+        _ = FlushCameraParamAsync();
+    }
+
+    private async Task FlushCameraParamAsync()
+    {
+        while (true)
+        {
+            await Task.Delay(120).ConfigureAwait(false);
+
+            string? key;
+            double value;
+            lock (_cameraFlushGate)
+            {
+                key = _pendingCameraKey;
+                value = _pendingCameraValue ?? 0;
+                _pendingCameraKey = null;
+                _pendingCameraValue = null;
+                if (key is null)
+                {
+                    // Nothing left: stop and let the next change start a new flush.
+                    _cameraFlushScheduled = false;
+                    return;
+                }
+            }
+
+            SendToCamera("set", "camera",
+                new System.Text.Json.Nodes.JsonObject { [key] = value });
+        }
     }
 
     private void SendToCamera(string op, string? target, System.Text.Json.Nodes.JsonObject? parameters,

@@ -1,6 +1,7 @@
 package com.rawcam.ui
 
 import android.app.Application
+import android.content.Context
 import android.util.Size
 import androidx.lifecycle.AndroidViewModel
 import com.rawcam.stream.EngineState
@@ -17,6 +18,16 @@ import org.json.JSONObject
  * forwards user intent. No business logic lives here — the engine owns that.
  */
 class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    /// <summary>Last PC address and port. Typed addresses are the only thing the
+    /// user has to remember, so remembering them is worth the four bytes.</summary>
+    val lastHost: String
+        get() = prefs.getString(KEY_HOST, "192.168.1.100") ?: "192.168.1.100"
+
+    val lastPort: Int
+        get() = prefs.getInt(KEY_PORT,7420)
 
     private val _state = MutableStateFlow(EngineState.DISCONNECTED)
     val state: StateFlow<EngineState> = _state.asStateFlow()
@@ -64,6 +75,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun connect(host: String, port: Int, pairingCode: String?) {
+        prefs.edit().putString(KEY_HOST, host).putInt(KEY_PORT, port).apply()
         val secret = pairingCode
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
@@ -109,6 +121,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     companion object {
+        private const val PREFS_NAME = "rawcam"
+        private const val KEY_HOST = "host"
+        private const val KEY_PORT = "port"
+
         /**
          * Accepts either raw base64 (32 bytes) or RawCam's human grouping
          * (`ABCD EFGH …`,8 groups of 5) shown by the desktop app.

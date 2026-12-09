@@ -110,7 +110,8 @@ private fun AppRoot(
             HomeScreen(
                 state = state,
                 detail = detail,
-                lastHost = "192.168.1.100",
+                initialHost = viewModel.lastHost,
+                initialPort = viewModel.lastPort,
                 cameraGranted = cameraGranted,
                 onConnect = viewModel::connect,
                 onDisconnect = viewModel::disconnect,

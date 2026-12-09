@@ -357,11 +357,14 @@ public sealed class CameraPeer : IDisposable
                                 BytesReceived += frame.Payload.Length;
                                 if (LastSequence != 0)
                                 {
+                                    // Unsigned arithmetic so a forward gap is a small
+                                    // positive number; a duplicate or a reorder wraps to
+                                    // something huge and is ignored rather than counted
+                                    // as millions of lost frames.
                                     var expected = unchecked((uint)(LastSequence + 1));
-                                    if (v.Sequence != expected)
-                                    {
-                                        DroppedFrames += (long)(v.Sequence - expected);
-                                    }
+                                    var ahead = unchecked(v.Sequence - expected);
+                                    if (ahead > 0 && ahead < 1_000_000)
+                                        DroppedFrames += ahead;
                                 }
                                 LastSequence = v.Sequence;
                                 _session.RaiseVideoFrame(this, v);

@@ -33,13 +33,20 @@ public sealed unsafe class VirtualCameraFeeder : IDisposable
         public uint BufferIndex;
         public uint State;
         public uint UpdatedAtMs;
+        public uint LastReadMs;
         public uint Reserved0;
         public uint Reserved1;
         public uint Reserved2;
         public uint Reserved3;
         public uint Reserved4;
-        public uint Reserved5;
     }
+
+    /// <summary>
+    /// How long after the last consumer read we stop copying frames. Without this
+    /// the feeder would push ~180 MB/s into shared memory at 1080p30 even when no
+    /// application has the virtual camera open.
+    /// </summary>
+    private const int ConsumerIdleMs = 1000;
 
     private static readonly int HeaderSize = sizeof(SharedHeader);
 
@@ -55,6 +62,9 @@ public sealed unsafe class VirtualCameraFeeder : IDisposable
     public int FrameHeight { get; private set; }
 
     public long FramesPublished { get; private set; }
+
+    /// <summary>Frames not copied because nothing was consuming the camera.</summary>
+    public long SkippedFrames { get; private set; }
 
     /// <summary>Creates (or attaches to) the shared block. Safe to call repeatedly.</summary>
     public bool TryOpen(int width, int height, int fps)
@@ -107,71 +117,99 @@ public sealed unsafe class VirtualCameraFeeder : IDisposable
     /// <summary>
     /// Publishes one BGRA frame. Safe to call from the decode thread.
     /// </summary>
+    /// <remarks>
+    /// The whole body runs under <c>_gate</c> because <see cref="Dispose"/> can
+    /// release the mapped view from the UI thread at any moment; dereferencing
+    /// <c>_view</c> outside the lock is a use-after-free, and a native access
+    /// violation there kills the process without a managed stack trace.
+    /// </remarks>
     public void Publish(IntPtr source, int sourceStride, int width, int height, int fps)
     {
         if (_disposed || source == IntPtr.Zero || width <= 0 || height <= 0) return;
-        if (!TryOpen(width, height, fps)) return;
 
         var src = (byte*)source;
         var stride = width * 4;
-        var lockTaken = false;
-        try
+
+        lock (_gate)
         {
-            _mutex?.WaitOne(100, false);
-            lockTaken = true;
+            if (!TryOpen(width, height, fps)) return;
+            if (_view == null) return;
 
-            var header = (SharedHeader*)_view;
-            var index = header->BufferIndex ^ 1;
-            var destination = _view + HeaderBytes + (long)index * stride * height;
+            var lockTaken = false;
+            try
+            {
+                _mutex?.WaitOne(100, false);
+                lockTaken = true;
 
-            if (sourceStride == stride)
-            {
-                Buffer.MemoryCopy(src, destination, (long)stride * height, (long)stride * height);
-            }
-            else
-            {
-                for (var y = 0; y < height; y++)
+                var header = (SharedHeader*)_view;
+                var now = unchecked((uint)Environment.TickCount);
+
+                // No application has consumed a frame recently, so skip the copy
+                // entirely — at 1080p30 that is ~180 MB/s of pointless memcpy.
+                // The first publish always goes through so the block is seeded.
+                var consumerActive = unchecked(now - header->LastReadMs) < ConsumerIdleMs;
+                if (!consumerActive && header->Sequence != 0)
                 {
-                    Buffer.MemoryCopy(
-                        src + (long)y * sourceStride,
-                        destination + (long)y * stride,
-                        stride,
-                        stride);
+                    SkippedFrames++;
+                    return;
                 }
+
+                var index = header->BufferIndex ^ 1;
+                var destination = _view + HeaderBytes + (long)index * stride * height;
+
+                if (sourceStride == stride)
+                {
+                    Buffer.MemoryCopy(src, destination, (long)stride * height, (long)stride * height);
+                }
+                else
+                {
+                    for (var y = 0; y < height; y++)
+                    {
+                        Buffer.MemoryCopy(
+                            src + (long)y * sourceStride,
+                            destination + (long)y * stride,
+                            stride,
+                            stride);
+                    }
+                }
+
+                header->Width = (uint)width;
+                header->Height = (uint)height;
+                header->Stride = (uint)stride;
+                header->Fps = (uint)fps;
+                header->BufferIndex = (uint)index;
+                header->State = 1;
+                header->UpdatedAtMs = now;
+                // Published last: a reader that sees a new sequence sees a complete frame.
+                header->Sequence = header->Sequence + 1;
+
+                FramesPublished++;
             }
-
-            header->Width = (uint)width;
-            header->Height = (uint)height;
-            header->Stride = (uint)stride;
-            header->Fps = (uint)fps;
-            header->BufferIndex = (uint)index;
-            header->State = 1;
-            header->UpdatedAtMs = unchecked((uint)Environment.TickCount);
-            // Published last: a reader that sees a new sequence sees a complete frame.
-            header->Sequence = header->Sequence + 1;
-
-            FramesPublished++;
-        }
-        finally
-        {
-            if (lockTaken) _mutex?.ReleaseMutex();
+            finally
+            {
+                if (lockTaken) _mutex?.ReleaseMutex();
+            }
         }
     }
 
     /// <summary>Marks the feed inactive so consumers show "no signal".</summary>
     public void MarkIdle()
     {
-        if (_disposed || _view == null) return;
-        var lockTaken = false;
-        try
+        if (_disposed) return;
+        lock (_gate)
         {
-            _mutex?.WaitOne(100, false);
-            lockTaken = true;
-            ((SharedHeader*)_view)->State = 0;
-        }
-        finally
-        {
-            if (lockTaken) _mutex?.ReleaseMutex();
+            if (_view == null) return;
+            var lockTaken = false;
+            try
+            {
+                _mutex?.WaitOne(100, false);
+                lockTaken = true;
+                ((SharedHeader*)_view)->State = 0;
+            }
+            finally
+            {
+                if (lockTaken) _mutex?.ReleaseMutex();
+            }
         }
     }
 

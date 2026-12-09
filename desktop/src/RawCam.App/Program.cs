@@ -30,6 +30,7 @@ internal static class Program
             "RawCam");
         Directory.CreateDirectory(directory);
         var logPath = Path.Combine(directory, "crash.log");
+        var heartbeatPath = Path.Combine(directory, "heartbeat.txt");
 
         void Write(string heading, string detail)
         {
@@ -44,6 +45,25 @@ internal static class Program
             }
         }
 
+        // A heartbeat that stops without a PROCESS EXIT line means the process was
+        // terminated rather than shut down — the distinction that matters when a
+        // native access violation leaves no managed stack behind.
+        var heartbeat = new System.Threading.Timer(
+            _ =>
+            {
+                try { File.WriteAllText(heartbeatPath, DateTime.Now.ToString("o")); }
+                catch { /* the disk or the file may be busy; try again next tick */ }
+            },
+            null,
+            TimeSpan.FromSeconds(2),
+            TimeSpan.FromSeconds(2));
+
+        // Keep it rooted so the timer is not collected.
+        GC.KeepAlive(heartbeat);
+        AppDomain.CurrentDomain.DomainUnload += (_, _) => GC.KeepAlive(heartbeat);
+
+        Write("START", $"RawCam {System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version} starting");
+
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             Write("UNHANDLED", e.ExceptionObject?.ToString() ?? "unknown exception");
 
@@ -51,7 +71,10 @@ internal static class Program
             Write("UNOBSERVED TASK", e.Exception.ToString());
 
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
-            Write("PROCESS EXIT", "the process is shutting down");
+        {
+            GC.KeepAlive(heartbeat);
+            Write("PROCESS EXIT", "the process is shutting down normally");
+        };
 
         Console.CancelKeyPress += (_, e) =>
         {

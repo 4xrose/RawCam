@@ -64,6 +64,7 @@ class StreamClient(
     private var controlWriter: FrameWriter? = null
     private var mediaWriter: FrameWriter? = null
     private var readerThread: Thread? = null
+    private var pingThread: Thread? = null
 
     private val controlIds = AtomicInteger(1)
     private val pending = ConcurrentHashMap<Int, (JSONObject) -> Unit>()
@@ -162,6 +163,23 @@ class StreamClient(
             isDaemon = true
             start()
         }
+
+        // Keep a round trip running so the HUD shows a live RTT instead of a
+        // permanent 0 ms, and so the host's clock estimate keeps refreshing.
+        pingThread = Thread({
+            while (connected && !Thread.currentThread().isInterrupted) {
+                ping()
+                try {
+                    Thread.sleep(PING_INTERVAL_MS)
+                } catch (_: InterruptedException) {
+                    break
+                }
+            }
+        }, "rawcam-ping").apply {
+            isDaemon = true
+            start()
+        }
+
         listener.onSessionReady(sessionId)
     }
 
@@ -288,6 +306,8 @@ class StreamClient(
     fun close(reason: String = "client closed") {
         if (!connected && controlSocket == null) return
         connected = false
+        pingThread?.interrupt()
+        pingThread = null
         try {
             control?.write(Frame.GOODBYE, reason.toByteArray(Charsets.UTF_8))
         } catch (_: IOException) {
@@ -342,6 +362,7 @@ class StreamClient(
         const val CONNECT_TIMEOUT_MS = 5_000
         const val HANDSHAKE_TIMEOUT_MS = 8_000
         const val RESPONSE_TIMEOUT_MS = 5_000L
+        const val PING_INTERVAL_MS = 2_000L
         private const val MAX_CLOCK_SAMPLES = 8
         private const val MAX_CLOCK_DRIFT_US = 50_000_000L
 
