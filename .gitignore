@@ -27,6 +27,8 @@ local.properties
 captures/
 .externalNativeBuild/
 .cxx/
+# Release signing material — never committed.
+android/keystore/
 
 # ---- Native (MSVC / CMake) ----
 native/**/x64/

@@ -4,6 +4,24 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Release signing is read from android/keystore/keystore.properties when it
+// exists (it is gitignored, so a fresh clone simply produces an unsigned
+// release build). See README "Releasing".
+val keystorePropertiesFile = rootProject.file("keystore/keystore.properties")
+val keystoreProperties: Map<String, String> =
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.readLines()
+            .mapNotNull { line ->
+                val separator = line.indexOf('=')
+                if (separator <= 0) null
+                else line.substring(0, separator).trim() to line.substring(separator + 1).trim()
+            }
+            .toMap()
+    } else {
+        emptyMap()
+    }
+val hasReleaseSigning = keystoreProperties.containsKey("storeFile")
+
 android {
     namespace = "com.rawcam"
     compileSdk = 35
@@ -17,11 +35,25 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(keystoreProperties.getValue("storeFile"))
+                storePassword = keystoreProperties["storePassword"]
+                keyAlias = keystoreProperties["keyAlias"]
+                keyPassword = keystoreProperties["keyPassword"]
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         debug {
             isMinifyEnabled = false

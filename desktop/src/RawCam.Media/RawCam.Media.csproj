@@ -16,12 +16,19 @@
     <PackageReference Include="FFmpeg.AutoGen" Version="9.0.1.1" />
   </ItemGroup>
 
-  <!-- Ship the matched FFmpeg 9.1 shared build next to the executable. -->
+  <!-- Ship only the FFmpeg libraries the decode path actually loads:
+       avcodec (decoder) → avutil, plus swscale for colour conversion and
+       swresample which avcodec can pull in for audio-capable codecs.
+       avformat/avfilter/avdevice are never touched and cost ~58 MB. -->
   <ItemGroup>
-    <None Include="$(MSBuildThisFileDirectory)..\..\native\ffmpeg\ffmpeg-n9.1-latest-win64-lgpl-shared-9.1\bin\*.dll"
-          Link="%(Filename)%(Extension)"
-          CopyToOutputDirectory="PreserveNewest"
-          Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)..\..\native\ffmpeg\ffmpeg-n9.1-latest-win64-lgpl-shared-9.1\bin\avcodec-63.dll"
+          Link="avcodec-63.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)..\..\native\ffmpeg\ffmpeg-n9.1-latest-win64-lgpl-shared-9.1\bin\avutil-61.dll"
+          Link="avutil-61.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)..\..\native\ffmpeg\ffmpeg-n9.1-latest-win64-lgpl-shared-9.1\bin\swscale-10.dll"
+          Link="swscale-10.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)..\..\native\ffmpeg\ffmpeg-n9.1-latest-win64-lgpl-shared-9.1\bin\swresample-7.dll"
+          Link="swresample-7.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 
 </Project>
