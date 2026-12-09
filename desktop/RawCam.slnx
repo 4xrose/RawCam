@@ -5,4 +5,7 @@
     <Project Path="src/RawCam.Core/RawCam.Core.csproj" />
     <Project Path="src/RawCam.Media/RawCam.Media.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RawCam.Core.Tests/RawCam.Core.Tests.csproj" />
+  </Folder>
 </Solution>

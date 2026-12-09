@@ -25,6 +25,7 @@ import android.os.SystemClock
 import android.util.Range
 import android.util.Size
 import android.view.Surface
+import com.rawcam.proto.AnnexB
 import com.rawcam.proto.BinaryWriter
 import com.rawcam.proto.Frame
 import org.json.JSONObject
@@ -402,7 +403,7 @@ class CameraStream(
                                 else -> {
                                     val isKey =
                                         (info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0) ||
-                                            looksLikeIdr(data)
+                                            AnnexB.looksLikeIdr(data)
                                     enqueueFrame(data, info.presentationTimeUs, isKey)
                                 }
                             }
@@ -428,7 +429,7 @@ class CameraStream(
     private fun enqueueFrame(data: ByteArray, ptsUs: Long, isKey: Boolean) {
         // Every IDR must be decodable on its own, so prepend SPS/PPS when the
         // encoder did not include them (behaviour varies across API 29 encoders).
-        val payload = if (isKey && !hasParameterSets(data)) {
+        val payload = if (isKey && !AnnexB.containsParameterSets(data)) {
             val header = csd
             if (header != null && header.isNotEmpty()) {
                 val out = ByteArray(header.size + data.size)
@@ -467,7 +468,7 @@ class CameraStream(
     private fun sendStreamConfig(csdBytes: ByteArray) {
         val payload = BinaryWriter()
             .u8(codecId())
-            .u8(profileFromCsd(csdBytes))
+            .u8(AnnexB.profileFromSps(csdBytes))
             .u16(settings.width)
             .u16(settings.height)
             .u16(settings.fps)
@@ -725,64 +726,5 @@ class CameraStream(
         const val STATS_INTERVAL_MS = 1000L
         const val MIN_BITRATE = 500_000
         const val MAX_BITRATE = 40_000_000
-
-        /** MediaFormat key strings kept as literals so API 29 devices stay safe. */
-        fun looksLikeIdr(data: ByteArray): Boolean {
-            forEachStartCode(data) { nal ->
-                if (nal == 5 || nal == 19 || nal == 20) return true
-            }
-            return false
-        }
-
-        fun hasParameterSets(data: ByteArray): Boolean {
-            forEachStartCode(data) { nal ->
-                if (nal == 7 || nal == 8) return true
-            }
-            return false
-        }
-
-        private inline fun forEachStartCode(data: ByteArray, action: (Int) -> Unit) {
-            var i = 0
-            while (i + 3 < data.size) {
-                val sc = when {
-                    data[i] == 0.toByte() && data[i + 1] == 0.toByte() &&
-                        data[i + 2] == 0.toByte() && data[i + 3] == 1.toByte() -> 4
-
-                    data[i] == 0.toByte() && data[i + 1] == 0.toByte() &&
-                        data[i + 2] == 1.toByte() -> 3
-
-                    else -> {
-                        i++
-                        continue
-                    }
-                }
-                if (i + sc >= data.size) break
-                action(data[i + sc].toInt() and 0x1F)
-                i += sc
-            }
-        }
-
-        fun profileFromCsd(csd: ByteArray): Int {
-            var i = 0
-            while (i + 3 < csd.size) {
-                val sc = when {
-                    csd[i] == 0.toByte() && csd[i + 1] == 0.toByte() &&
-                        csd[i + 2] == 0.toByte() && csd[i + 3] == 1.toByte() -> 4
-
-                    csd[i] == 0.toByte() && csd[i + 1] == 0.toByte() &&
-                        csd[i + 2] == 1.toByte() -> 3
-
-                    else -> {
-                        i++
-                        continue
-                    }
-                }
-                if ((csd[i + sc].toInt() and 0x1F) == 7 && i + sc + 1 < csd.size) {
-                    return csd[i + sc + 1].toInt() and 0xFF
-                }
-                i += sc
-            }
-            return 100 // High profile by default
-        }
     }
 }

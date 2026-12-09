@@ -2,6 +2,7 @@ package com.rawcam.stream
 
 import android.content.Context
 import android.os.SystemClock
+import android.util.Log
 import android.util.Size
 import com.rawcam.proto.Frame
 import com.rawcam.proto.FrameWriter
@@ -16,6 +17,8 @@ enum class EngineState {
     STREAMING,
     FAILED,
 }
+
+private const val TAG = "RawCam"
 
 /**
  * Owns one connection to a PC: session handshake, control plane, camera lifecycle
@@ -129,6 +132,7 @@ class StreamEngine(
         // The preview surface is part of the capture session and the session needs a
         // live client; starting without either would give a black screen or throw.
         if (previewSurface == null || client == null) {
+            Log.i(TAG, "start deferred: preview=${previewSurface != null} client=${client != null}")
             pendingStart = true
             pendingParams = params
             return
@@ -149,12 +153,17 @@ class StreamEngine(
         camera = cam
         cam.start()
         if (cam.isRunning) {
+            Log.i(TAG, "streaming ${resolved.width}x${resolved.height}@${resolved.fps} " +
+                "camera=${resolved.cameraId}")
             setState(EngineState.STREAMING, "${resolved.width}x${resolved.height}@${resolved.fps}")
+        } else {
+            Log.w(TAG, "camera engine did not start (see fatal callback)")
         }
     }
 
     private fun stopStream() {
         val cam = camera ?: return
+        Log.i(TAG, "stopping stream (state=$state)")
         camera = null
         Thread({
             runCatching { cam.stop() }
@@ -204,6 +213,7 @@ class StreamEngine(
 
     private fun restartStream() {
         val previous = camera
+        Log.i(TAG, "restarting stream (previous=${previous != null})")
         camera = null
         setState(EngineState.CONNECTED, "restarting")
         Thread({
@@ -335,6 +345,7 @@ class StreamEngine(
     }
 
     override fun onFatal(message: String) {
+        Log.e(TAG, "fatal: $message")
         val c = client
         stopStream()
         try {

@@ -4,6 +4,7 @@ import android.os.SystemClock
 import com.rawcam.proto.Frame
 import com.rawcam.proto.FrameReader
 import com.rawcam.proto.FrameWriter
+import com.rawcam.proto.Pairing
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -118,7 +119,7 @@ class StreamClient(
         if (welcome.optBoolean("requireAuth", false)) {
             val secret = pairingSecret
                 ?: throw IOException("This PC requires pairing — scan the QR code in the RawCam app.")
-            val proof = hmacProof(secret, clientNonce, serverNonce.decodeBase64())
+            val proof = Pairing.proof(secret, clientNonce, serverNonce.decodeBase64())
             val auth = JSONObject()
                 .put("proof", proof.encodeBase64())
                 .put("clientNonce", clientNonce.encodeBase64())
@@ -384,15 +385,6 @@ class StreamClient(
                 ((b[off + 5].toLong() and 0xFF) shl 16) or
                 ((b[off + 6].toLong() and 0xFF) shl 8) or
                 (b[off + 7].toLong() and 0xFF)
-
-        fun hmacProof(secret: ByteArray, clientNonce: ByteArray, serverNonce: ByteArray): ByteArray {
-            val mac = Mac.getInstance("HmacSHA256")
-            mac.init(SecretKeySpec(secret, "HmacSHA256"))
-            mac.update("rawcam-auth-v1".toByteArray(Charsets.US_ASCII))
-            mac.update(clientNonce)
-            mac.update(serverNonce)
-            return mac.doFinal()
-        }
     }
 }
 

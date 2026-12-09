@@ -325,7 +325,7 @@ public sealed class HostSession : IAsyncDisposable
     public static byte[] ComputeProof(byte[] secret, byte[] clientNonce, byte[] serverNonce)
     {
         using var hmac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, secret);
-        hmac.AppendData(Encoding.ASCII.GetBytes("rawcam-auth-v1"));
+        hmac.AppendData(Encoding.ASCII.GetBytes(WireProtocol.AuthContext));
         hmac.AppendData(clientNonce);
         hmac.AppendData(serverNonce);
         return hmac.GetHashAndReset();

@@ -50,8 +50,13 @@ public static class Role
     public const byte Camera = 0x02;    // phone
 }
 
-/// <summary>Protocol-wide constants shared by both implementations.</summary>
-public static class Protocol
+/// <summary>
+/// Protocol-wide constants shared by both implementations.
+/// Deliberately not named <c>Protocol</c>: inside the
+/// <c>RawCam.Core.Protocol</c> namespace that name resolves to the namespace
+/// itself rather than the type, which silently breaks every reference.
+/// </summary>
+public static class WireProtocol
 {
     /// <summary>Major protocol version carried in HELLO/WELCOME.</summary>
     public const int Version = 1;
