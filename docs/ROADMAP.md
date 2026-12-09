@@ -11,14 +11,17 @@ working and measured. Status of each item is tracked in `STATUS.md`.
 - [x] PC: host session, two channels, FFmpeg decode, latency instrumentation
 - [x] End-to-end over `adb reverse` with measured numbers
 
-## 2. Desktop client — **next**
+## 2. Desktop client — **done (v1)**
 
-- [ ] Avalonia shell: connection screen, live preview, stats HUD
-- [ ] Preview surface: `WriteableBitmap` first (1080p30 fits comfortably), then
-      D3D11 zero-copy if profiling justifies it
-- [ ] QR code + pairing secret display, copyable connection string
-- [ ] Camera controls driven from the desktop (`set` / `list` / `switch`)
+- [x] Avalonia shell: connection header, live preview, side panel, stats bar
+- [x] Preview surface: `WriteableBitmap` with a double buffer; letterboxed, no
+      stretching — deferred D3D11 zero-copy until profiling justifies it
+- [x] Camera controls driven from the desktop (`set` zoom/exposure/fps/resolution,
+      `switch`)
+- [x] In-process snapshot (`--snapshot`) for UI and pixel verification
+- [ ] QR code + pairing secret display
 - [ ] Session persistence (remembered phones, one-click reconnect)
+- [ ] Adaptive bitrate UI, recording controls, multi-camera gallery
 
 *Why now:* the CLI proves the pipe, but the product is an app. Everything after
 this needs a surface to attach to.

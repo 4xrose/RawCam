@@ -1,0 +1,281 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:RawCam.App"
+        x:Class="RawCam.App.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="RawCam"
+        Width="1240" Height="800"
+        MinWidth="880" MinHeight="560"
+        Background="{StaticResource Ink}"
+        WindowStartupLocation="CenterScreen">
+
+    <Grid RowDefinitions="Auto,*,Auto">
+
+        <!-- ══════════════════════════════ header ══════════════════════════════ -->
+        <Border Grid.Row="0"
+                Background="{StaticResource InkRaised}"
+                BorderBrush="{StaticResource InkLine}"
+                BorderThickness="0,0,0,1"
+                Padding="22,15">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="11" VerticalAlignment="Center">
+                    <Border Width="26" Height="2" Background="{StaticResource Gold}"
+                            VerticalAlignment="Center" CornerRadius="1" />
+                    <TextBlock Text="RAWCAM"
+                               FontSize="17"
+                               FontWeight="Light"
+                               LetterSpacing="6"
+                               Foreground="{StaticResource TextPrimary}"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1"
+                            Orientation="Horizontal"
+                            Spacing="9"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+                    <Ellipse Width="7" Height="7"
+                             Fill="{Binding StatusBrush}"
+                             VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding StatusText}"
+                               FontSize="12.5"
+                               LetterSpacing="0.6"
+                               Foreground="{StaticResource TextPrimary}"
+                               VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding StatusDetail}"
+                               FontSize="11.5"
+                               Foreground="{StaticResource TextSecondary}"
+                               VerticalAlignment="Center"
+                               MaxWidth="520"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="14"
+                            VerticalAlignment="Center">
+                    <TextBlock Text="{Binding PeerName}"
+                               FontSize="12.5"
+                               Foreground="{StaticResource TextSecondary}"
+                               VerticalAlignment="Center" />
+                    <Border Background="{StaticResource Ink}"
+                            BorderBrush="{StaticResource InkLine}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="10,5">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="PORT"
+                                       FontSize="9.5"
+                                       LetterSpacing="1.2"
+                                       Foreground="{StaticResource TextSecondary}"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding PortText}"
+                                       FontSize="11.5"
+                                       Foreground="{StaticResource Gold}"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ══════════════════════════════ body ═════════════════════════════════ -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
+
+            <!-- preview -->
+            <Border Background="#000000"
+                    BorderBrush="{StaticResource InkLine}"
+                    BorderThickness="0,0,1,0">
+                <Panel>
+                    <vm:VideoView x:Name="VideoSurface" />
+
+                    <Border HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Background="{StaticResource Ink}"
+                            BorderBrush="{StaticResource InkLine}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="28,22"
+                            IsVisible="{Binding !IsLive}">
+                        <StackPanel Spacing="9" HorizontalAlignment="Center">
+                            <TextBlock Text="WAITING FOR A PHONE"
+                                       FontSize="11"
+                                       LetterSpacing="2"
+                                       Foreground="{StaticResource Gold}"
+                                       HorizontalAlignment="Center" />
+                            <TextBlock Text="{Binding StatusDetail}"
+                                       FontSize="12.5"
+                                       Foreground="{StaticResource TextSecondary}"
+                                       HorizontalAlignment="Center"
+                                       TextWrapping="Wrap"
+                                       MaxWidth="420"
+                                       TextAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </Panel>
+            </Border>
+
+            <!-- side panel -->
+            <Border Grid.Column="1"
+                    Background="{StaticResource InkRaised}"
+                    Width="264"
+                    Padding="18">
+                <ScrollViewer>
+                    <StackPanel Spacing="18">
+
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="— STREAM"
+                                       FontSize="10.5"
+                                       LetterSpacing="1.6"
+                                       Foreground="{StaticResource Gold}" />
+                            <TextBlock Text="{Binding ResolutionText}"
+                                       FontSize="13"
+                                       Foreground="{StaticResource TextPrimary}" />
+                            <TextBlock FontSize="11.5"
+                                       Foreground="{StaticResource TextSecondary}">
+                                <Run Text="frames " />
+                                <Run Text="{Binding FramesText}" />
+                            </TextBlock>
+                        </StackPanel>
+
+                        <Border Height="1" Background="{StaticResource InkLine}" />
+
+                        <StackPanel Spacing="7">
+                            <TextBlock Text="RESOLUTION"
+                                       FontSize="9.5"
+                                       LetterSpacing="1.3"
+                                       Foreground="{StaticResource TextSecondary}" />
+                            <ComboBox SelectedIndex="{Binding ResolutionIndex}"
+                                      HorizontalAlignment="Stretch">
+                                <ComboBoxItem Content="1280 × 720" />
+                                <ComboBoxItem Content="1920 × 1080" />
+                                <ComboBoxItem Content="3840 × 2160" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Spacing="7">
+                            <TextBlock Text="FRAME RATE"
+                                       FontSize="9.5"
+                                       LetterSpacing="1.3"
+                                       Foreground="{StaticResource TextSecondary}" />
+                            <ComboBox SelectedIndex="{Binding FpsIndex}"
+                                      HorizontalAlignment="Stretch">
+                                <ComboBoxItem Content="24 fps" />
+                                <ComboBoxItem Content="30 fps" />
+                                <ComboBoxItem Content="60 fps" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Spacing="7">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="ZOOM"
+                                           FontSize="9.5"
+                                           LetterSpacing="1.3"
+                                           Foreground="{StaticResource TextSecondary}" />
+                                <TextBlock Grid.Column="1"
+                                           FontSize="11"
+                                           FontFamily="{StaticResource Mono}"
+                                           Foreground="{StaticResource Gold}"
+                                           Text="{Binding Zoom, StringFormat={}{0:0.0}×}" />
+                            </Grid>
+                            <Slider Minimum="1" Maximum="4" Value="{Binding Zoom}"
+                                    TickFrequency="0.1" IsSnapToTickEnabled="False" />
+                        </StackPanel>
+
+                        <StackPanel Spacing="7">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="EXPOSURE"
+                                           FontSize="9.5"
+                                           LetterSpacing="1.3"
+                                           Foreground="{StaticResource TextSecondary}" />
+                                <TextBlock Grid.Column="1"
+                                           FontSize="11"
+                                           FontFamily="{StaticResource Mono}"
+                                           Foreground="{StaticResource Gold}"
+                                           Text="{Binding Exposure, StringFormat={}{0:+0.0;-0.0;0.0} EV}" />
+                            </Grid>
+                            <Slider Minimum="-3" Maximum="3" Value="{Binding Exposure}"
+                                    TickFrequency="0.1" IsSnapToTickEnabled="False" />
+                        </StackPanel>
+
+                        <Border Height="1" Background="{StaticResource InkLine}" />
+
+                        <Button Content="SWITCH CAMERA"
+                                HorizontalAlignment="Stretch"
+                                Click="OnSwitchCamera"
+                                HorizontalContentAlignment="Center" />
+
+                        <TextBlock Text="RawCam listens on port 7420.&#10;Run:  adb reverse tcp:7420 tcp:7420"
+                                   FontSize="10.5"
+                                   LineHeight="16"
+                                   Foreground="{StaticResource TextSecondary}"
+                                   Opacity="0.75"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <!-- ══════════════════════════════ stats ════════════════════════════════ -->
+        <Border Grid.Row="2"
+                Background="{StaticResource InkRaised}"
+                BorderBrush="{StaticResource InkLine}"
+                BorderThickness="0,1,0,0"
+                Padding="22,11">
+            <Grid ColumnDefinitions="*,*,*,*,*,*">
+                <StackPanel HorizontalAlignment="Center" Spacing="2">
+                    <TextBlock Text="FPS" FontSize="9" LetterSpacing="1.2"
+                               Foreground="{StaticResource TextSecondary}"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding FpsText}" FontSize="15" FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimary}"
+                               HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" HorizontalAlignment="Center" Spacing="2">
+                    <TextBlock Text="BITRATE" FontSize="9" LetterSpacing="1.2"
+                               Foreground="{StaticResource TextSecondary}"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding BitrateText}" FontSize="15" FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimary}"
+                               HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" HorizontalAlignment="Center" Spacing="2">
+                    <TextBlock Text="LATENCY" FontSize="9" LetterSpacing="1.2"
+                               Foreground="{StaticResource TextSecondary}"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding LatencyText}" FontSize="15" FontWeight="SemiBold"
+                               Foreground="{StaticResource Gold}"
+                               HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="3" HorizontalAlignment="Center" Spacing="2">
+                    <TextBlock Text="DECODE" FontSize="9" LetterSpacing="1.2"
+                               Foreground="{StaticResource TextSecondary}"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding DecodeText}" FontSize="15" FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimary}"
+                               HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="4" HorizontalAlignment="Center" Spacing="2">
+                    <TextBlock Text="RTT" FontSize="9" LetterSpacing="1.2"
+                               Foreground="{StaticResource TextSecondary}"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding RttText}" FontSize="15" FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimary}"
+                               HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="5" HorizontalAlignment="Center" Spacing="2">
+                    <TextBlock Text="DROPPED" FontSize="9" LetterSpacing="1.2"
+                               Foreground="{StaticResource TextSecondary}"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding DroppedText}" FontSize="15" FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimary}"
+                               HorizontalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

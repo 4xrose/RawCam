@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/RawCam.App/RawCam.App.csproj" />
     <Project Path="src/RawCam.Cli/RawCam.Cli.csproj" />
     <Project Path="src/RawCam.Core/RawCam.Core.csproj" />
     <Project Path="src/RawCam.Media/RawCam.Media.csproj" />

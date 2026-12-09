@@ -365,17 +365,11 @@ class StreamEngine(
                     return
                 }
                 when (target) {
+                    // One entry point for both live camera controls and stream-shape
+                    // changes: applyLocalParams restarts only when it has to.
                     "camera", "stream" -> {
-                        val cam = camera
-                        if (cam == null) {
-                            // Stream settings can be changed while stopped.
-                            settings = mergeSettings(settings ?: defaultSettings(), params)
-                            reply(id, JSONObject().put("ok", true)
-                                .put("result", params))
-                        } else {
-                            reply(id, JSONObject().put("ok", true)
-                                .put("result", cam.applyParams(params)))
-                        }
+                        val applied = applyLocalParams(params)
+                        reply(id, JSONObject().put("ok", true).put("result", applied))
                     }
 
                     else -> reply(id, JSONObject().put("ok", false)

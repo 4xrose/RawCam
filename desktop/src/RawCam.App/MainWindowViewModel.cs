@@ -1,0 +1,353 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using Avalonia.Media;
+using Avalonia.Threading;
+using RawCam.Core.Protocol;
+using RawCam.Core.Session;
+using RawCam.Media;
+
+namespace RawCam.App;
+
+/// <summary>
+/// Presentation state for the main window. Owns the host session, the decoder and
+/// the frame path; the view only binds and draws.
+/// </summary>
+public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
+{
+    private static readonly IBrush StatusIdle = Brushes.Gold;
+    private static readonly IBrush StatusLive = Brush.Parse("#5FB37A");
+
+    private readonly HostSession _session;
+    private H264Decoder? _decoder;
+    private VideoView? _view;
+
+    private long _frames;
+    private long _bytes;
+    private long _decodeNanos;
+    private long _decodeCalls;
+    private long _windowStartTicks;
+    private long _windowFrames;
+    private long _windowBytes;
+
+    private string _statusText = "Starting…";
+    private string _statusDetail = "";
+    private string _portText = "7420";
+    private string _peerName = "No camera connected";
+    private string _sessionId = "";
+    private string _fpsText = "—";
+    private string _bitrateText = "—";
+    private string _latencyText = "—";
+    private string _rttText = "—";
+    private string _droppedText = "—";
+    private string _decodeText = "—";
+    private string _resolutionText = "—";
+    private string _framesText = "0";
+    private bool _isLive;
+    private IBrush _statusBrush = StatusIdle;
+
+    private double _zoom = 1.0;
+    private double _exposure;
+    private int _resolutionIndex = 0;
+    private int _fpsIndex = 1;
+
+    private string? _snapshotPath;
+    private int _snapshotAfterFrames = 90;
+    private int _framesSinceSnapshotRequested;
+
+    public MainWindowViewModel()
+    {
+        _session = new HostSession(new HostSessionOptions { Port = 7420 });
+
+        _session.OnNotice += notice =>
+            Dispatcher.UIThread.Post(() =>
+            {
+                StatusDetail = notice.Message;
+                if (notice.Level is "warn" or "error")
+                    StatusText = notice.Message;
+            });
+
+        _session.OnPeerConnected += peer =>
+            Dispatcher.UIThread.Post(() =>
+            {
+                PeerName = peer.DeviceName;
+                SessionId = peer.SessionId[..Math.Min(8, peer.SessionId.Length)];
+                IsLive = true;
+                StatusText = "Connected";
+                StatusBrush = StatusLive;
+            });
+
+        _session.OnPeerDisconnected += _ =>
+            Dispatcher.UIThread.Post(() =>
+            {
+                PeerName = "No camera connected";
+                SessionId = "";
+                IsLive = false;
+                StatusText = "Waiting for a phone";
+                StatusBrush = StatusIdle;
+                ResetDecoder();
+            });
+
+        _session.OnStreamConfig += (_, config) =>
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                ResolutionText = $"{config.Width}×{config.Height} · {config.Fps:0.#} fps · {config.Codec}";
+            });
+            ResetDecoder();
+            _decoder = new H264Decoder(
+                config.Codec == CodecId.Hevc
+                    ? FFmpeg.AutoGen.AVCodecID.AV_CODEC_ID_HEVC
+                    : FFmpeg.AutoGen.AVCodecID.AV_CODEC_ID_H264);
+        };
+
+        _session.OnVideoFrame += (_, frame) => HandleFrame(frame);
+    }
+
+    // ------------------------------------------------------------- binding
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Raised on the UI thread after the preview snapshot was written.</summary>
+    public event Action<string>? SnapshotSaved;
+
+    public string StatusText { get => _statusText; set => Set(ref _statusText, value); }
+    public string StatusDetail { get => _statusDetail; set => Set(ref _statusDetail, value); }
+    public string PortText { get => _portText; set => Set(ref _portText, value); }
+    public string PeerName { get => _peerName; set => Set(ref _peerName, value); }
+    public string SessionId { get => _sessionId; set => Set(ref _sessionId, value); }
+    public string FpsText { get => _fpsText; set => Set(ref _fpsText, value); }
+    public string BitrateText { get => _bitrateText; set => Set(ref _bitrateText, value); }
+    public string LatencyText { get => _latencyText; set => Set(ref _latencyText, value); }
+    public string RttText { get => _rttText; set => Set(ref _rttText, value); }
+    public string DroppedText { get => _droppedText; set => Set(ref _droppedText, value); }
+    public string DecodeText { get => _decodeText; set => Set(ref _decodeText, value); }
+    public string ResolutionText { get => _resolutionText; set => Set(ref _resolutionText, value); }
+    public string FramesText { get => _framesText; set => Set(ref _framesText, value); }
+    public bool IsLive { get => _isLive; set => Set(ref _isLive, value); }
+    public IBrush StatusBrush { get => _statusBrush; set => Set(ref _statusBrush, value); }
+
+    public double Zoom
+    {
+        get => _zoom;
+        set
+        {
+            if (Set(ref _zoom, value)) SendCameraParam("zoom", Math.Round(value, 2));
+        }
+    }
+
+    public double Exposure
+    {
+        get => _exposure;
+        set
+        {
+            if (Set(ref _exposure, value)) SendCameraParam("exposureEv", Math.Round(value, 1));
+        }
+    }
+
+    public int ResolutionIndex
+    {
+        get => _resolutionIndex;
+        set
+        {
+            if (!Set(ref _resolutionIndex, value)) return;
+            var (w, h) = value switch
+            {
+                1 => (1920, 1080),
+                2 => (3840, 2160),
+                _ => (1280, 720),
+            };
+            var parameters = new System.Text.Json.Nodes.JsonObject { ["width"] = w, ["height"] = h };
+            SendToCamera("set", "stream", parameters);
+        }
+    }
+
+    public int FpsIndex
+    {
+        get => _fpsIndex;
+        set
+        {
+            if (!Set(ref _fpsIndex, value)) return;
+            var fps = value switch
+            {
+                0 => 24,
+                2 => 60,
+                _ => 30,
+            };
+            var parameters = new System.Text.Json.Nodes.JsonObject { ["fps"] = fps };
+            SendToCamera("set", "stream", parameters);
+        }
+    }
+
+    // ------------------------------------------------------------ lifecycle
+
+    public void AttachView(VideoView view) => _view = view;
+
+    /// <summary>
+    /// Saves the rendered preview to <paramref name="path"/> once the stream has
+    /// been running for <paramref name="afterFrames"/> frames.
+    /// </summary>
+    public void RequestSnapshot(string path, int afterFrames = 90)
+    {
+        _snapshotPath = path;
+        _snapshotAfterFrames = afterFrames;
+        _framesSinceSnapshotRequested = 0;
+    }
+
+    public async Task StartAsync()
+    {
+        try
+        {
+            await _session.StartAsync().ConfigureAwait(true);
+            StatusText = "Waiting for a phone";
+            StatusDetail = $"listening on {PortText} — run: adb reverse tcp:{PortText} tcp:{PortText}";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"Could not listen: {ex.Message}";
+        }
+    }
+
+    public void SwitchCamera() => SendToCamera("switch", null, null, "cameraId");
+
+    // --------------------------------------------------------------- frames
+
+    private void HandleFrame(in VideoFrameView frame)
+    {
+        Interlocked.Increment(ref _frames);
+        Interlocked.Add(ref _bytes, frame.AnnexB.Length);
+
+        var nowTicks = Environment.TickCount64;
+        if (_windowStartTicks == 0)
+        {
+            _windowStartTicks = nowTicks;
+        }
+        else if (nowTicks - _windowStartTicks >= 1000)
+        {
+            var elapsed = nowTicks - _windowStartTicks;
+            var fps = (Interlocked.Read(ref _frames) - _windowFrames) * 1000.0 / elapsed;
+            var kbps = (Interlocked.Read(ref _bytes) - _windowBytes) * 8.0 / elapsed;
+            var decodeMs = _decodeCalls > 0 ? _decodeNanos / _decodeCalls / 1_000_000.0 : 0;
+            var peer = _session.Peers.FirstOrDefault();
+
+            _windowStartTicks = nowTicks;
+            _windowFrames = Interlocked.Read(ref _frames);
+            _windowBytes = Interlocked.Read(ref _bytes);
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                FpsText = fps.ToString("0.0", CultureInfo.InvariantCulture);
+                BitrateText = $"{kbps / 1000:0.0} Mbps";
+                DecodeText = $"{decodeMs:0.00} ms";
+                FramesText = Interlocked.Read(ref _frames).ToString("N0");
+                if (peer is not null)
+                {
+                    RttText = $"{peer.RttMs:0} ms";
+                    DroppedText = peer.DroppedFrames.ToString("N0");
+                }
+            });
+        }
+
+        var decoder = _decoder;
+        if (decoder is null) return;
+
+        var offset = _session.Peers.FirstOrDefault()?.CameraToHostOffsetUs ?? double.NaN;
+        if (!double.IsNaN(offset))
+        {
+            var latency = (Environment.TickCount64 * 1000L - (frame.PtsUs + offset)) / 1000.0;
+            Dispatcher.UIThread.Post(() =>
+                LatencyText = string.Create(CultureInfo.InvariantCulture, $"{latency:0.0} ms"));
+        }
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            decoder.Decode(frame.AnnexB, frame.PtsUs, decoded =>
+            {
+                _view?.Present(decoded.Width, decoded.Height, decoded.DataPtr, decoded.Stride);
+
+                var path = _snapshotPath;
+                if (path is not null &&
+                    Interlocked.Increment(ref _framesSinceSnapshotRequested) >= _snapshotAfterFrames)
+                {
+                    _snapshotPath = null;
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        var saved = _view is not null && _view.SaveSnapshot(path);
+                        StatusDetail = saved ? $"snapshot written: {path}" : "snapshot failed: nothing rendered yet";
+                        if (saved) SnapshotSaved?.Invoke(path);
+                    });
+                }
+            });
+        }
+        catch (Exception)
+        {
+            // A decode failure must not tear down the media loop — drop the frame
+            // and let the next keyframe resynchronise the decoder.
+            ResetDecoder();
+            return;
+        }
+        stopwatch.Stop();
+
+        Interlocked.Add(ref _decodeNanos,
+            stopwatch.ElapsedTicks * 1_000_000_000L / System.Diagnostics.Stopwatch.Frequency);
+        Interlocked.Increment(ref _decodeCalls);
+    }
+
+    private void ResetDecoder()
+    {
+        var previous = Interlocked.Exchange(ref _decoder, null);
+        previous?.Dispose();
+    }
+
+    // -------------------------------------------------------------- helpers
+
+    private CameraPeer? Peer => _session.Peers.FirstOrDefault();
+
+    private void SendCameraParam(string key, double value)
+    {
+        var parameters = new System.Text.Json.Nodes.JsonObject { [key] = value };
+        SendToCamera("set", "camera", parameters);
+    }
+
+    private void SendToCamera(string op, string? target, System.Text.Json.Nodes.JsonObject? parameters,
+        string? cameraId = null)
+    {
+        var peer = Peer;
+        if (peer is null) return;
+
+        if (cameraId is not null)
+        {
+            parameters = new System.Text.Json.Nodes.JsonObject { ["cameraId"] = cameraId };
+            op = "switch";
+            target = null;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await peer.RequestAsync(op, target, parameters).ConfigureAwait(false);
+            }
+            catch
+            {
+                // A rejected control change is surfaced by the notice handler; a
+                // failed slider drag must never take the stream down.
+            }
+        });
+    }
+
+    private bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return false;
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        return true;
+    }
+
+    public void Dispose()
+    {
+        ResetDecoder();
+        _session.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    }
+}

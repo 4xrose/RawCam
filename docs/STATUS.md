@@ -22,11 +22,32 @@ Last verified: **2026-12-09**, on MuMuPlayer (Android 15 / API 35, x86_64) over
 | Capture→decode latency measurement across two clocks | avg **5.0 ms**, max 48.9 ms over 5078 samples |
 | Frame loss detection (`sequence` gaps) | `drops=0` across a 2.5-minute session |
 | Bounded send queue with drop-oldest-delta policy | `queue=0`, `dropped=0` under normal load |
+| **Desktop client (Avalonia)**: connection header, live preview, side panel, stats bar | in-process window snapshot, see below |
+| **Desktop preview rendering** (decode → WriteableBitmap → letterboxed) | `--snapshot` PNG is 1280×720 and pixel-identical to the decoded frames |
+| Desktop → phone camera controls (`set` zoom/exposure/fps/resolution, `switch`) | slider/combo bindings send `RequestAsync` on the control channel |
 | Android 10+ target (`minSdk = 29`) | compiles against API 35, no API-30+ symbols without guards |
 | Foreground service + notification channel | declared, service starts |
 | Runtime permission flow (camera / mic / notifications) | grants verified via `pm grant` |
 | Phone UI: connection screen and live HUD | `uiautomator` dump confirms full hierarchy |
 | Phone camera controls: zoom (crop region), torch, focus mode, exposure compensation, ISO, manual exposure, fps, bitrate, camera switch, resolution switch | implemented against `CameraCharacteristics`; see *Untested* |
+
+### Verifying the desktop UI on this machine
+
+Screen capture (`CopyFromScreen`, `BitBlt`, `PrintWindow`) consistently returns the
+harness window's pixels regardless of window z-order or minimisation, so desktop
+screenshots cannot be trusted here. The app therefore snapshots **itself**:
+
+```powershell
+RawCam.exe --snapshot .\frame.png --after 60
+```
+
+writes two files once the stream has been running for 60 frames:
+
+* `frame.png` — the preview surface only (1280×720 BGRA), proving the decode path;
+* `frame.png.window.png` — the whole window via `RenderTargetBitmap`, proving the
+  chrome, layout and live stats without involving the desktop compositor.
+
+Both were captured and inspected on 2026-12-09 while a phone was streaming.
 
 ---
 
@@ -42,7 +63,6 @@ Last verified: **2026-12-09**, on MuMuPlayer (Android 15 / API 35, x86_64) over
 
 ## Not started
 
-* Desktop graphical client (Avalonia) — CLI only today
 * Virtual camera (DirectShow / Media Foundation) and OBS integration
 * Virtual audio device (own driver, no VB-Cable)
 * Wi-Fi / LAN discovery and QR pairing UI
@@ -66,17 +86,22 @@ a real camera implementation. Until then, treat image quality as **unverified**.
 ### 2. Latency readings can drift negative
 
 The host estimates the phone's clock offset from `PING`/`PONG`. The current
-implementation keeps the **minimum-RTT sample** of the last 32 exchanges, which bounds
-the error to roughly the one-way delay, but a residual offset of ±8 ms remains. Early
-runs (single-sample offset) produced readings from −10 ms to +48 ms; the min-RTT
-version is in place but has not been re-benchmarked yet.
+implementation keeps the **minimum-RTT sample** of the last 32 exchanges, which is
+the right estimator, but with an RTT of ~16 ms through `adb reverse` the residual
+one-way asymmetry is several milliseconds. Observed readings range from about
+−10 ms to +49 ms around a true value in the low single digits.
 
-### 3. Screenshots of the phone UI are unreliable here
+Treat `latency` as accurate to roughly ±RTT/2 until either the RTT drops (LAN) or a
+better estimator (media-frame-based offset fitting) is implemented.
 
-MuMuPlayer runs headless (no host window is visible) and its per-app virtual displays
-return stale frames to `screencap`. UI verification therefore uses
-`tools\uicmp.ps1` (`uiautomator dump`), which reports the real view hierarchy.
-`tools\shot.ps1` is best-effort only.
+### 3. Screenshots of both UIs need special handling here
+
+* **Phone:** MuMuPlayer runs headless and its per-app virtual displays return stale
+  frames to `screencap`. UI verification uses `tools\uicmp.ps1` (`uiautomator dump`),
+  which reports the real view hierarchy. `tools\shot.ps1` is best-effort only.
+* **Desktop:** `CopyFromScreen`, `BitBlt` and `PrintWindow` all return the harness
+  window's pixels regardless of z-order. Use `RawCam.exe --snapshot` instead, which
+  renders from inside the process (see above).
 
 ### 4. Debug APK is ~54 MB
 

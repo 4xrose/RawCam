@@ -27,6 +27,12 @@ public readonly unsafe struct DecodedFrame
     public byte* Data { get; }
     public long Length { get; }
     public long PtsUs { get; }
+
+    /// <summary>
+    /// The frame pointer as an <see cref="IntPtr"/> so callers outside an unsafe
+    /// context can hand the buffer on without taking a dependency on pointers.
+    /// </summary>
+    public IntPtr DataPtr => (IntPtr)Data;
 }
 
 /// <summary>
