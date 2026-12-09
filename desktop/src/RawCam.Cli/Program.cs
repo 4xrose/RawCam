@@ -31,6 +31,7 @@ internal static class Program
         string? outDir = null;
         var saveCount = 0;
         byte[]? secret = null;
+        var enableTls = true;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -50,6 +51,9 @@ internal static class Program
                     break;
                 case "--pair" when i + 1 < args.Length:
                     secret = Convert.FromBase64String(args[++i]);
+                    break;
+                case "--no-tls":
+                    enableTls = false;
                     break;
                 case "--help":
                     Console.WriteLine("""
@@ -77,7 +81,12 @@ internal static class Program
             cts.Cancel();
         };
 
-        var options = new HostSessionOptions { Port = port, PairingSecret = secret };
+        var options = new HostSessionOptions
+        {
+            Port = port,
+            PairingSecret = secret,
+            EnableTls = enableTls,
+        };
         await using var session = new HostSession(options);
 
         session.OnNotice += notice =>

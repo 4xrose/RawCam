@@ -67,6 +67,11 @@ class StreamClient(
     private var readerThread: Thread? = null
     private var pingThread: Thread? = null
 
+    private val pinner: TlsPinner by lazy { TlsPinner(appContext) }
+
+    /// <summary>SHA-256 fingerprint the host's certificate was pinned to, if any.</summary>
+    fun hostFingerprint(): String? = pinner.pinnedFingerprint(endpoint.host)
+
     private val controlIds = AtomicInteger(1)
     private val pending = ConcurrentHashMap<Int, (JSONObject) -> Unit>()
     private val clockSamples = ArrayDeque<Long>()
@@ -88,10 +93,20 @@ class StreamClient(
             connect(InetSocketAddress(endpoint.host, endpoint.port), CONNECT_TIMEOUT_MS)
             soTimeout = HANDSHAKE_TIMEOUT_MS
         }
-        controlSocket = socket
 
-        val out = BufferedOutputStream(socket.getOutputStream(), 64 * 1024)
-        val input = BufferedInputStream(socket.getInputStream(), 64 * 1024)
+        // Everything below this line is inside TLS: the pairing proof and the
+        // video both travel over it, so nothing is readable on the wire.
+        val transport: Socket = try {
+            TlsPinner.wrap(socket, endpoint.host, endpoint.port, pinner)
+        } catch (e: Exception) {
+            runCatching { socket.close() }
+            throw IOException("secure connection to ${endpoint.host} failed: ${e.message}")
+        }
+        transport.soTimeout = HANDSHAKE_TIMEOUT_MS
+        controlSocket = transport
+
+        val out = BufferedOutputStream(transport.getOutputStream(), 64 * 1024)
+        val input = BufferedInputStream(transport.getInputStream(), 64 * 1024)
         val writer = FrameWriter(out)
         val reader = FrameReader(input)
         controlWriter = writer
@@ -135,10 +150,16 @@ class StreamClient(
             tcpNoDelay = true
             keepAlive = true
             connect(InetSocketAddress(endpoint.host, endpoint.port), CONNECT_TIMEOUT_MS)
-            soTimeout = 0
         }
-        mediaSocket = media
-        val mediaOut = BufferedOutputStream(media.getOutputStream(), 256 * 1024)
+        val mediaTransport: Socket = try {
+            TlsPinner.wrap(media, endpoint.host, endpoint.port, pinner)
+        } catch (e: Exception) {
+            runCatching { media.close() }
+            throw IOException("secure media channel failed: ${e.message}")
+        }
+        mediaTransport.soTimeout = 0
+        mediaSocket = mediaTransport
+        val mediaOut = BufferedOutputStream(mediaTransport.getOutputStream(), 256 * 1024)
         val mediaWriterLocal = FrameWriter(mediaOut)
         mediaWriter = mediaWriterLocal
 
@@ -151,7 +172,8 @@ class StreamClient(
         // The host acknowledges the attach on the media channel before it starts
         // forwarding our frames; reading it here keeps the first video frame from
         // racing the session setup.
-        val mediaReader = FrameReader(BufferedInputStream(media.getInputStream(), 64 * 1024))
+        val mediaReader = FrameReader(
+            BufferedInputStream(mediaTransport.getInputStream(), 64 * 1024))
         val ack = mediaReader.read()
         if (ack.type != Frame.WELCOME) {
             throw IOException("media channel was not accepted (type=0x${ack.type.toString(16)})")

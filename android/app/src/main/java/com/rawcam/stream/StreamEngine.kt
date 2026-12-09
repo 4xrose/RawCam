@@ -64,17 +64,26 @@ class StreamEngine(
             // Assign before connect(): onSessionReady fires from inside it and the
             // engine must already be able to see the client to start the camera.
             client = newClient
+            Log.i(TAG, "connecting to $endpoint")
             try {
                 newClient.connect()
-                setState(EngineState.CONNECTED, newClient.sessionId)
+                // onSessionReady fires inside connect() and may already have started
+                // the camera; writing CONNECTED unconditionally would clobber
+                // STREAMING and leave the HUD claiming the stream is down while it
+                // is very much up.
+                if (state != EngineState.STREAMING) {
+                    setState(EngineState.CONNECTED, newClient.sessionId)
+                }
                 tryStartPending()
             } catch (e: IOException) {
                 client = null
                 runCatching { newClient.close() }
+                Log.e(TAG, "connect failed: ${e.message}")
                 setState(EngineState.FAILED, e.message ?: "connection failed")
             } catch (t: Throwable) {
                 client = null
                 runCatching { newClient.close() }
+                Log.e(TAG, "connect failed: ${t.javaClass.simpleName} ${t.message}")
                 setState(EngineState.FAILED, t.message ?: "connection failed")
             }
         }, "rawcam-connect").apply {

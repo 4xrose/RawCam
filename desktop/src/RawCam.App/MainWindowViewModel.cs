@@ -19,6 +19,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private static readonly IBrush StatusLive = Brush.Parse("#5FB37A");
 
     private readonly HostSession _session;
+    private readonly RawCam.Core.Security.TlsIdentity? _tls;
     private readonly VirtualCameraFeeder _feeder = new();
     private H264Decoder? _decoder;
     private VideoView? _view;
@@ -56,6 +57,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     private bool _virtualCameraInstalled;
     private string _virtualCameraLabel = "ENABLE VIRTUAL CAMERA";
     private string? _virtualCameraHint;
+    private string _encryptionDetail = "TLS1.3";
 
     private string? _snapshotPath;
     private int _snapshotAfterFrames = 90;
@@ -63,7 +65,23 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
 
     public MainWindowViewModel()
     {
-        _session = new HostSession(new HostSessionOptions { Port = 7420 });
+        // Created here rather than inside HostSession so the fingerprint can be
+        // shown: the phone pins it, so the user has to be able to read it.
+        try
+        {
+            _tls = RawCam.Core.Security.TlsIdentity.LoadOrCreate();
+            _encryptionDetail = $"TLS1.3 · {_tls.FingerprintGrouped}";
+        }
+        catch (Exception ex)
+        {
+            _encryptionDetail = $"TLS unavailable: {ex.Message}";
+        }
+
+        _session = new HostSession(new HostSessionOptions
+        {
+            Port = 7420,
+            TlsIdentity = _tls,
+        });
 
         _session.OnNotice += notice =>
             Dispatcher.UIThread.Post(() =>
@@ -154,6 +172,16 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public bool HasVirtualCameraHint => !string.IsNullOrEmpty(_virtualCameraHint);
+
+    /// <summary>
+    /// How the connection is protected, including the certificate fingerprint the
+    /// phone pins. Shown so two people can compare it without a QR code.
+    /// </summary>
+    public string EncryptionDetail
+    {
+        get => _encryptionDetail;
+        private set => Set(ref _encryptionDetail, value);
+    }
 
     public bool VirtualCameraInstalled
     {
@@ -468,5 +496,6 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged, IDisposable
         ResetDecoder();
         _feeder.Dispose();
         _session.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        _tls?.Dispose();
     }
 }

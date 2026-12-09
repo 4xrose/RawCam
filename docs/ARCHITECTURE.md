@@ -153,11 +153,32 @@ Two details are easy to get wrong and were load-bearing:
 
 ## Security posture
 
-* Pairing secret delivered out of band (QR), proven with
-  `HMAC-SHA256(secret, "rawcam-auth-v1" ‖ clientNonce ‖ serverNonce)` — the context
-  string stops a proof from being replayed against another service.
-* Constant-time comparison on the host (`CryptographicOperations.FixedTimeEquals`).
-* Host stores an opaque token, never the secret.
-* `MAX_PAYLOAD` of 16 MB bounds memory against a hostile peer before allocating.
-* Camera access is user-initiated: nothing streams until the user taps CONNECT, and
-* TLS on stream transports is specified but **not yet implemented** — see STATUS.
+* **Transport is encrypted.** The host mints a self-signed certificate on first
+  run (kept in `%LOCALAPPDATA%\RawCam`) and every accepted socket — control *and*
+  media — is wrapped in TLS 1.3 before a single protocol byte is exchanged. The
+  pairing proof therefore travels inside the tunnel rather than alongside it.
+* **The phone pins the certificate.** It records the SHA-256 fingerprint of the
+  first certificate it sees for an address and refuses any other from then on,
+  the same model SSH host keys use. The fingerprint is shown in the desktop UI so
+  two people can compare it without a QR code. This is trust-on-first-use: the
+  first connection is unverified, every later one is. QR pairing will make even
+  that first hop explicit.
+* **Pairing secret.** When configured, the phone proves knowledge of it with
+  `HMAC-SHA256(secret, "rawcam-auth-v1" ‖ clientNonce ‖ serverNonce)` and the
+  host compares in constant time. The host stores only an opaque token, never the
+  secret.
+* **Bounded memory.** `MAX_PAYLOAD` of 16 MB is checked before allocating, so a
+  hostile peer cannot make the host reserve memory it announced but never sends.
+* **Camera access is user-initiated.** Nothing streams until the user taps
+  CONNECT, and the phone shows a persistent foreground notification while the
+  camera is in use.
+
+### One thing that was genuinely hard
+
+Schannel refused to complete a TLS 1.3 handshake with a certificate whose private
+key had been loaded with `X509KeyStorageFlags.EphemeralKeySet`, failing with
+*"the platform does not support ephemeral keys"*. The identity is now stored in
+the user's key container (`UserKeySet`), which costs a key in the profile but
+works on both TLS 1.2 and 1.3. Worth remembering: the failure surfaces on the
+**client** as *"the remote party has closed the transport stream"*, which points
+at the wrong end of the connection.

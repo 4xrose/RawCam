@@ -29,6 +29,8 @@ Last verified: **2026-12-09**, on MuMuPlayer (Android 15 / API 35, x86_64) over
 | **Virtual camera (DirectShow source filter)** | `ffmpeg -f dshow -i "video=RawCam Virtual Camera"` negotiates YUY2 1280×720 @ 30 and returns the **phone's picture** (avg 80, non-black) while a session is live, and a clean black frame when it is not |
 | Virtual camera self-installation from the desktop app | filter registers itself into `HKCU\Software\Classes` via `DllRegisterServer`, so no elevation; `RawCamVirtualCamera.dll` is copied next to `RawCam.exe` |
 | Windows lists the device as a capture device | `ffmpeg -f dshow -list_devices` reports `RawCam Virtual Camera` with its CLSID |
+| **Transport encryption (TLS 1.3)** | phone and host complete a TLS 1.3 / AES-256 handshake; the phone pins the host certificate (`pinned 127.0.0.1 -> ECB20B1C…`) and the session then streams normally |
+| Encrypted session still streams end to end | phone LIVE at 30 fps, virtual camera returns the phone's picture (max 80) through the tunnel |
 | Android 10+ target (`minSdk = 29`) | compiles against API 35, no API-30+ symbols without guards |
 | Foreground service + notification channel | declared, service starts |
 | Runtime permission flow (camera / mic / notifications) | grants verified via `pm grant` |
@@ -68,7 +70,7 @@ Both were captured and inspected on 2026-12-09 while a phone was streaming.
 ## Not started
 
 * Virtual **audio** device (own driver, no VB-Cable) — see roadmap §6
-* Wi-Fi / LAN discovery and QR pairing UI
+* QR pairing UI and mDNS discovery (TLS and manual addressing are in place)
 * Internet transport (STUN/TURN/relay), adaptive bitrate, UDP media channel
 * Multiple simultaneous phones, local recording, audio streaming, camera presets
 * Unit / integration test suite
@@ -120,7 +122,29 @@ the phone. There is no mDNS discovery and no QR code yet, so "open the app and i
 finds your computer" is not true today. The host address is also not remembered
 between launches.
 
-### 6. No automated tests yet
+### 6. Test coverage is protocol-deep, not system-wide
 
-There is no CI and no test suite. `docs/PROTOCOL.md` defines conformance vectors that
-do not exist yet.
+22 desktop tests (xUnit) and 12 Android tests (JUnit) cover framing, both binary
+header layouts, Annex-B parsing, the pairing HMAC — asserted against a vector
+computed independently in Python — and the host handshake over a loopback socket.
+There is **no CI**, no soak test and no automated end-to-end run: every streaming
+number in `BENCHMARKS.md` was produced by hand.
+
+### 7. An unexplained process exit — open
+
+Twice the desktop app has disappeared with **no** managed exception, no
+`PROCESS EXIT` marker, no .NET Runtime event and no WER report — the signature of
+a native fault or an external kill. Instrumentation is in place for the next
+occurrence:
+
+* `%LOCALAPPDATA%\RawCam\heartbeat.txt` is rewritten every 2 s. A heartbeat that
+  stops without a `PROCESS EXIT` line in `crash.log` means termination rather
+  than shutdown.
+* `crash.log` records START, unhandled exceptions and unobserved tasks.
+* `StreamEngine` logs deferral, restart, stop and fatal reasons to logcat under
+  the `RawCam` tag.
+
+It did **not** reproduce during ~5 minutes of targeted testing: 70 s of streaming
+with no consumer, then 8 consecutive virtual-camera captures while streaming,
+then an idle-then-capture cycle — all with the app alive and the heartbeat
+advancing. Real but rare, and currently undiagnosed rather than fixed.

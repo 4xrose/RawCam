@@ -1,6 +1,9 @@
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -10,13 +13,26 @@ namespace RawCam.Core.Session;
 
 public sealed class HostSessionOptions
 {
-    public int Port { get; set; } = 5555;
+    public int Port { get; set; } = 7420;
     public IPAddress BindAddress { get; set; } = IPAddress.Any;
 
     /// <summary>When set, cameras must present an HMAC proof derived from this secret.</summary>
     public byte[]? PairingSecret { get; set; }
 
     public string DeviceName { get; set; } = Environment.MachineName;
+
+    /// <summary>
+    /// TLS identity for the session. When null the session runs in the clear,
+    /// which is only used by tests that need to drive the framing directly.
+    /// </summary>
+    public Security.TlsIdentity? TlsIdentity { get; set; }
+
+    /// <summary>
+    /// Set to false by tests and by <c>rawcam-host --no-tls</c>. Production
+    /// clients leave this on: video and control are not meant to be readable
+    /// by anything between the phone and the PC.
+    /// </summary>
+    public bool EnableTls { get; set; } = true;
 }
 
 /// <summary>Raised for every state change worth showing in a UI.</summary>
@@ -64,6 +80,23 @@ public sealed class HostSession : IAsyncDisposable
 
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
+        // Mint the TLS identity before listening so the first connection is
+        // already encrypted; the fingerprint it produces is what a phone pins.
+        if (_options.TlsIdentity is null && _options.EnableTls)
+        {
+            try
+            {
+                _options.TlsIdentity = Security.TlsIdentity.LoadOrCreate();
+                Notice("info", "tls identity " +
+                    _options.TlsIdentity.FingerprintGrouped);
+            }
+            catch (Exception ex)
+            {
+                Notice("error", $"could not create a TLS identity: {ex.Message}");
+                throw;
+            }
+        }
+
         _listener = new TcpListener(_options.BindAddress, _options.Port);
         _listener.Start();
         Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
@@ -105,7 +138,34 @@ public sealed class HostSession : IAsyncDisposable
             client.ReceiveBufferSize = 1 << 20;
             client.SendBufferSize = 1 << 20;
 
-            var stream = client.GetStream();
+            System.IO.Stream stream = client.GetStream();
+            if (_options.TlsIdentity is { } identity)
+            {
+                var ssl = new SslStream(stream, leaveInnerStreamOpen: false);
+                try
+                {
+                    await ssl.AuthenticateAsServerAsync(
+                        new SslServerAuthenticationOptions
+                        {
+                            ServerCertificate = identity.Certificate,
+                            ClientCertificateRequired = false,
+                            EnabledSslProtocols = SslProtocols.Tls13 | SslProtocols.Tls12,
+                            CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
+                        },
+                        token).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is IOException or AuthenticationException)
+                {
+                    // Almost always a camera that is not speaking TLS yet, or a
+                    // client that rejected the pinned fingerprint. Say so instead
+                    // of letting the socket die silently.
+                    Notice("warn", $"TLS handshake failed: {ex.Message}");
+                    client.Dispose();
+                    return;
+                }
+                stream = ssl;
+            }
+
             var reader = new FrameReader(stream);
             var writer = new FrameWriter(stream);
 

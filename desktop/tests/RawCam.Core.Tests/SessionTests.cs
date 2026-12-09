@@ -20,7 +20,9 @@ public sealed class SessionTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        _session = new HostSession(new HostSessionOptions { Port = 0 });
+        // Framing tests drive the protocol directly, so they opt out of TLS;
+        // the handshake itself is covered end to end by the running application.
+        _session = new HostSession(new HostSessionOptions { Port = 0, EnableTls = false });
         await _session.StartAsync();
         _port = _session.Port;
         Assert.NotEqual(0, _port);

@@ -144,11 +144,11 @@ public sealed unsafe class VirtualCameraFeeder : IDisposable
                 var header = (SharedHeader*)_view;
                 var now = unchecked((uint)Environment.TickCount);
 
-                // No application has consumed a frame recently, so skip the copy
-                // entirely — at 1080p30 that is ~180 MB/s of pointless memcpy.
-                // The first publish always goes through so the block is seeded.
+                // Skip only once we are live and nobody has watched recently: after
+                // MarkIdle the block is state=0, and skipping then would leave the
+                // reader waiting for a state the writer will never set again.
                 var consumerActive = unchecked(now - header->LastReadMs) < ConsumerIdleMs;
-                if (!consumerActive && header->Sequence != 0)
+                if (header->State == 1 && !consumerActive && header->Sequence != 0)
                 {
                     SkippedFrames++;
                     return;
